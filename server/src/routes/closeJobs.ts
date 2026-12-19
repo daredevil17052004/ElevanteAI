@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { buildApprovedCloseCsv } from "../services/csvExporter.js";
+import { buildApprovedClosePdf } from "../services/pdfExporter.js";
 import {
   applyOwnerRepliesToJob,
   getCloseJob,
@@ -149,6 +150,43 @@ router.post("/jobs/:id/export", (req, res, next) => {
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.status(200).send(csvContent);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/jobs/:id/export-pdf", async (req, res, next) => {
+  try {
+    const job = getCloseJob(req.params.id);
+    const { filename, pdfBuffer } = await buildApprovedClosePdf(job);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.status(200).send(pdfBuffer);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/jobs/:id/export-pdf", async (req, res, next) => {
+  try {
+    const parsedSnapshot = exportSnapshotSchema.safeParse(req.body);
+    let job: MarketplaceJobRecord;
+    try {
+      const stored = getCloseJob(req.params.id);
+      job =
+        stored.outputResult?.approval.status === "approved"
+          ? stored
+          : parsedSnapshot.success
+            ? parsedSnapshot.data.jobSnapshot
+            : stored;
+    } catch {
+      const body = exportSnapshotSchema.parse(req.body);
+      job = body.jobSnapshot;
+    }
+    const { filename, pdfBuffer } = await buildApprovedClosePdf(job);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.status(200).send(pdfBuffer);
   } catch (err) {
     next(err);
   }

@@ -390,5 +390,19 @@ describe("Month-End Close API (CSV upload, Marketplace job, review, approval, ex
       .send({ jobSnapshot: approveRes.body.job });
     expect(postExport.status).toBe(200);
     expect(postExport.headers["content-type"]).toContain("text/csv");
+
+    // PDF export returns 409 when unapproved, and 200 application/pdf after approval
+    const lockedPdf = await request(app)
+      .post(`/api/jobs/${createdJob.id}/export-pdf`)
+      .send({ jobSnapshot: createdJob });
+    expect(lockedPdf.status).toBe(409);
+
+    const postPdf = await request(app)
+      .post(`/api/jobs/${createdJob.id}/export-pdf`)
+      .send({ jobSnapshot: approveRes.body.job });
+    expect(postPdf.status).toBe(200);
+    expect(postPdf.headers["content-type"]).toContain("application/pdf");
+    expect(Buffer.isBuffer(postPdf.body)).toBe(true);
+    expect(postPdf.body.subarray(0, 5).toString("ascii")).toBe("%PDF-");
   });
 });

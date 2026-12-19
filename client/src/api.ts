@@ -133,3 +133,40 @@ export async function downloadApprovedCsv(job: MarketplaceJobRecord): Promise<vo
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+export async function downloadApprovedPdf(job: MarketplaceJobRecord): Promise<void> {
+  const res = await fetch(`/api/jobs/${job.id}/export-pdf`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jobSnapshot: job }),
+  });
+
+  if (!res.ok) {
+    let message = `PDF export failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { error?: string };
+      if (body.error) message = body.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(message);
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const slug = (job.outputResult?.caseId || job.outputResult?.caseTitle || "close-report")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const filename = match?.[1] || `month-end-close-${slug}-${job.id.slice(0, 8)}.pdf`;
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   FileSpreadsheet,
+  FileText,
   Lock,
   Mail,
   Play,
@@ -22,6 +23,7 @@ import {
 import {
   createCloseJob,
   downloadApprovedCsv,
+  downloadApprovedPdf,
   fetchBenchmarks,
   saveBenchmark,
   submitControllerReview,
@@ -393,6 +395,16 @@ export default function App() {
       await downloadApprovedCsv(job);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to export CSV");
+    }
+  }
+
+  async function handleExportPdf() {
+    if (!job) return;
+    setErrorMsg(null);
+    try {
+      await downloadApprovedPdf(job);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to export PDF");
     }
   }
 
@@ -1387,14 +1399,24 @@ export default function App() {
                     </button>
                   </div>
                   {isApproved ? (
-                    <button
-                      type="button"
-                      onClick={handleExportCsv}
-                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2c2c2a] cursor-pointer"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Export Approved CSV
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExportCsv}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#141413] text-white px-3 py-2 text-xs font-semibold hover:bg-[#2c2c2a] cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Export CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportPdf}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#5b21b6] text-white px-3 py-2 text-xs font-semibold hover:bg-[#4c1d95] cursor-pointer"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        Export PDF
+                      </button>
+                    </div>
                   ) : (
                     <button
                       type="button"
@@ -1465,14 +1487,24 @@ export default function App() {
 
               <div className="flex flex-wrap items-center gap-2">
                 {isApproved ? (
-                  <button
-                    type="button"
-                    onClick={handleExportCsv}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Export Approved CSV
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleExportCsv}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Export Approved CSV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportPdf}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#5b21b6] text-white px-4 py-2 text-xs font-semibold hover:bg-[#4c1d95] cursor-pointer"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      Export Approved PDF Report
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
