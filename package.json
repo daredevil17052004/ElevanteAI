@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "install:all": "npm --prefix server install && npm --prefix client install",
-    "build": "npm --prefix client install && npm --prefix client run build && npm --prefix server install && npm --prefix server run build",
+    "build": "npm --prefix client install --include=dev && npm --prefix client run build && npm --prefix server install --include=dev && npm --prefix server run build",
     "start": "node server/dist/index.js",
     "test": "npm --prefix server test"
   },
