@@ -1,0 +1,7 @@
+Cost Centre,Category,Owner,Owner Email,Budget,Actual
+CC-101,Software Spend,Priya Nair,priya.nair@acme.in,80000,100000
+CC-102,Cloud Infrastructure,Arjun Rao,arjun.rao@acme.in,120000,144000
+CC-103,Hardware & Peripherals,Priya Nair,priya.nair@acme.in,45000,42500
+CC-104,Security Audits,Vikram Joshi,vikram.joshi@acme.in,60000,60000
+CC-105,Contractor Support,Meera Kulkarni,meera.k@acme.in,90000,72000
+CC-106,Telecom & Internet,Arjun Rao,arjun.rao@acme.in,25000,26200

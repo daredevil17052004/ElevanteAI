@@ -1,0 +1,9 @@
+Cost Centre,Category,Owner,Owner Email,Budget,Actual
+CC-401,Software Spend,Priya Nair,priya.nair@acme.in,80000,100000
+CC-402,Cloud Infrastructure,Arjun Rao,arjun.rao@acme.in,150000,182500
+CC-403,Paid Performance Ads,Neha Kapoor,neha.kapoor@acme.in,120000,141000
+CC-404,Contractor Support,Meera Kulkarni,meera.k@acme.in,95000,72000
+CC-405,Hardware & Peripherals,Priya Nair,priya.nair@acme.in,40000,38200
+CC-406,Security & Compliance,Vikram Joshi,vikram.joshi@acme.in,60000,60000
+CC-407,Travel & Offsites,Deepak Sharma,deepak.sharma@acme.in,55000,57500
+CC-408,Customer Onboarding Tools,Rohan Verma,rohan.verma@acme.in,45000,45900
