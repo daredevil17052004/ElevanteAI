@@ -264,6 +264,20 @@ function findOrRehydrateJob(
 ): { idx: number; job: MarketplaceJobRecord } {
   const existingIdx = store.jobs.findIndex((j) => j.id === jobId);
   if (existingIdx !== -1) {
+    if (jobSnapshot && jobSnapshot.id === jobId) {
+      const existing = store.jobs[existingIdx];
+      const snapHistory = jobSnapshot.outputResult?.approval.history.length ?? 0;
+      const existingHistory = existing.outputResult?.approval.history.length ?? 0;
+      const snapReplies =
+        jobSnapshot.outputResult?.lines.filter((l) => Boolean(l.replyReceivedAt)).length ?? 0;
+      const existingReplies =
+        existing.outputResult?.lines.filter((l) => Boolean(l.replyReceivedAt)).length ?? 0;
+
+      if (snapHistory > existingHistory || snapReplies > existingReplies) {
+        store.jobs[existingIdx] = jobSnapshot;
+        return { idx: existingIdx, job: jobSnapshot };
+      }
+    }
     return { idx: existingIdx, job: store.jobs[existingIdx] };
   }
   if (jobSnapshot && jobSnapshot.id === jobId) {

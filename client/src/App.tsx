@@ -231,7 +231,12 @@ export default function App() {
           operator: ruleOperator,
         },
       });
-      const updated = await submitOwnerReplies(created.id, replyDrafts);
+      const hasTypedReplies = Object.values(replyDrafts).some(
+        (v) => v.trim().length > 0
+      );
+      const updated = hasTypedReplies
+        ? await submitOwnerReplies(created.id, replyDrafts, created)
+        : created;
       syncDraftStateFromJob(updated);
       setStatusBanner(
         `Variance rule updated (|₹| ≥ ${formatINR(minAbsVar)} ${ruleOperator.toUpperCase()} |%| ≥ ${minPctVar}%) — ${

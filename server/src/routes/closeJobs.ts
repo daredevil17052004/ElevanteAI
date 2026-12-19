@@ -131,9 +131,16 @@ router.get("/jobs/:id/export", (req, res, next) => {
 
 router.post("/jobs/:id/export", (req, res, next) => {
   try {
+    const parsedSnapshot = exportSnapshotSchema.safeParse(req.body);
     let job: MarketplaceJobRecord;
     try {
-      job = getCloseJob(req.params.id);
+      const stored = getCloseJob(req.params.id);
+      job =
+        stored.outputResult?.approval.status === "approved"
+          ? stored
+          : parsedSnapshot.success
+            ? parsedSnapshot.data.jobSnapshot
+            : stored;
     } catch {
       const body = exportSnapshotSchema.parse(req.body);
       job = body.jobSnapshot;
