@@ -18,9 +18,9 @@ import {
   summarizeVarianceLines,
 } from "./varianceEngine.js";
 import {
-  draftOwnerOutreach,
-  evaluateOwnerReply,
-  generateGroundedCommentary,
+  analyzeReplyWithAI,
+  draftOwnerOutreachWithAI,
+  generateExecutiveSummaryWithAI,
 } from "./veraReplyHandler.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -158,35 +158,60 @@ export async function runMarketplaceCloseJob(params: {
 
   try {
     const rows = parseBudgetActualCsv(params.csvText);
-    const lines: EvaluatedVarianceLine[] = rows.map((row) => {
-      const evaluated = evaluateVarianceRow(row, rule);
-      const outreach = draftOwnerOutreach(evaluated, params.periodLabel);
-      const rawReply = params.initialReplies?.[row.id] ?? "";
-      const analysis = evaluateOwnerReply(rawReply);
-      const commentary = generateGroundedCommentary(evaluated, analysis);
+    const lines: EvaluatedVarianceLine[] = await Promise.all(
+      rows.map(async (row) => {
+        const evaluated = evaluateVarianceRow(row, rule);
+        const outreach = await draftOwnerOutreachWithAI(
+          evaluated,
+          params.periodLabel
+        );
+        const rawReply = params.initialReplies?.[row.id] ?? "";
+        const replyResult = await analyzeReplyWithAI(evaluated, rawReply);
 
-      return {
-        ...evaluated,
-        outreachSubject: outreach.subject,
-        outreachDraft: outreach.body,
-        simulatedReply: analysis.cleanedReply,
-        replyReceivedAt: analysis.cleanedReply ? new Date().toISOString() : null,
-        replyStatus: evaluated.flagged ? analysis.replyStatus : "explained",
-        replyTriageNote: evaluated.flagged
-          ? analysis.triageNote
-          : "Within variance threshold — no owner outreach required.",
-        replyClassification: evaluated.flagged ? analysis.classification : "Within Rule",
-        generatedCommentary: commentary,
-        controllerCommentary: commentary,
-        wasEditedByController: false,
-        lineReviewStatus: "pending",
-        lineApprovedBy: null,
-        lineApprovedAt: null,
-        lineReviewNote: "",
-      };
-    });
+        return {
+          ...evaluated,
+          outreachSubject: outreach.subject,
+          outreachDraft: outreach.body,
+          simulatedReply: replyResult.analysis.cleanedReply,
+          replyReceivedAt: replyResult.analysis.cleanedReply
+            ? new Date().toISOString()
+            : null,
+          replyStatus: evaluated.flagged
+            ? replyResult.analysis.replyStatus
+            : "explained",
+          replyTriageNote: evaluated.flagged
+            ? replyResult.analysis.triageNote
+            : "Within variance threshold — no owner outreach required.",
+          replyClassification: evaluated.flagged
+            ? replyResult.analysis.classification
+            : "Within Rule",
+          generatedCommentary: replyResult.commentary,
+          controllerCommentary: replyResult.commentary,
+          wasEditedByController: false,
+          aiEngine:
+            outreach.engine === "ai_gateway" ||
+            replyResult.engine === "ai_gateway"
+              ? "ai_gateway"
+              : "rule_fallback",
+          aiModel: replyResult.model ?? outreach.model,
+          lineReviewStatus: "pending",
+          lineApprovedBy: null,
+          lineApprovedAt: null,
+          lineReviewNote: "",
+        };
+      })
+    );
 
     const summary = summarizeVarianceLines(lines);
+    const execSummary = await generateExecutiveSummaryWithAI({
+      caseTitle: params.caseTitle,
+      periodLabel: params.periodLabel,
+      totalBudget: summary.totalBudget,
+      totalActual: summary.totalActual,
+      netVariance: summary.netVariance,
+      netVariancePct: summary.netVariancePct,
+      lines,
+    });
 
     const outputResult: CloseReportResult = {
       caseId: params.caseId ?? null,
@@ -194,6 +219,12 @@ export async function runMarketplaceCloseJob(params: {
       periodLabel: params.periodLabel,
       rule,
       summary,
+      executiveSummary: execSummary.summary,
+      aiStatus: {
+        engine: execSummary.engine,
+        model: execSummary.model,
+        note: execSummary.note,
+      },
       lines,
       approval: {
         status: "draft",
@@ -227,10 +258,10 @@ export async function runMarketplaceCloseJob(params: {
   return job;
 }
 
-export function applyOwnerRepliesToJob(
+export async function applyOwnerRepliesToJob(
   jobId: string,
   replies: Record<string, string>
-): MarketplaceJobRecord {
+): Promise<MarketplaceJobRecord> {
   const store = ensureStoreFile();
   const idx = store.jobs.findIndex((j) => j.id === jobId);
   if (idx === -1) {
@@ -243,36 +274,65 @@ export function applyOwnerRepliesToJob(
   }
 
   const now = new Date().toISOString();
-  const updatedLines = job.outputResult.lines.map((line) => {
-    if (!(line.id in replies)) {
-      return line;
-    }
+  let lastFallbackNote: string | null = null;
 
-    const rawReply = replies[line.id] ?? "";
-    const analysis = evaluateOwnerReply(rawReply);
-    const commentary = generateGroundedCommentary(line, analysis);
+  const updatedLines = await Promise.all(
+    job.outputResult.lines.map(async (line) => {
+      if (!(line.id in replies)) {
+        return line;
+      }
 
-    return {
-      ...line,
-      simulatedReply: analysis.cleanedReply,
-      replyReceivedAt: analysis.cleanedReply ? now : null,
-      replyStatus: line.flagged ? analysis.replyStatus : "explained",
-      replyTriageNote: line.flagged
-        ? analysis.triageNote
-        : "Within variance threshold — no owner outreach required.",
-      replyClassification: line.flagged ? analysis.classification : "Within Rule",
-      generatedCommentary: commentary,
-      controllerCommentary: line.wasEditedByController
-        ? line.controllerCommentary
-        : commentary,
-      lineReviewStatus: "pending" as const,
-      lineApprovedBy: null,
-      lineApprovedAt: null,
-    };
-  });
+      const rawReply = replies[line.id] ?? "";
+      const replyResult = await analyzeReplyWithAI(line, rawReply);
+      if (replyResult.fallbackReason) {
+        lastFallbackNote = replyResult.fallbackReason;
+      }
+
+      return {
+        ...line,
+        simulatedReply: replyResult.analysis.cleanedReply,
+        replyReceivedAt: replyResult.analysis.cleanedReply ? now : null,
+        replyStatus: line.flagged
+          ? replyResult.analysis.replyStatus
+          : "explained",
+        replyTriageNote: line.flagged
+          ? replyResult.analysis.triageNote
+          : "Within variance threshold — no owner outreach required.",
+        replyClassification: line.flagged
+          ? replyResult.analysis.classification
+          : "Within Rule",
+        generatedCommentary: replyResult.commentary,
+        controllerCommentary: line.wasEditedByController
+          ? line.controllerCommentary
+          : replyResult.commentary,
+        aiEngine: replyResult.engine,
+        aiModel: replyResult.model,
+        lineReviewStatus: "pending" as const,
+        lineApprovedBy: null,
+        lineApprovedAt: null,
+      };
+    })
+  );
 
   job.outputResult.lines = updatedLines;
   job.outputResult.summary = summarizeVarianceLines(updatedLines);
+
+  const execSummary = await generateExecutiveSummaryWithAI({
+    caseTitle: job.outputResult.caseTitle,
+    periodLabel: job.outputResult.periodLabel,
+    totalBudget: job.outputResult.summary.totalBudget,
+    totalActual: job.outputResult.summary.totalActual,
+    netVariance: job.outputResult.summary.netVariance,
+    netVariancePct: job.outputResult.summary.netVariancePct,
+    lines: updatedLines,
+  });
+
+  job.outputResult.executiveSummary = execSummary.summary;
+  job.outputResult.aiStatus = {
+    engine: execSummary.engine,
+    model: execSummary.model,
+    note: lastFallbackNote ?? execSummary.note,
+  };
 
   // If previously approved and an underlying reply changed, reset to draft for re-approval
   if (job.outputResult.approval.status === "approved") {

@@ -883,14 +883,31 @@ export default function App() {
                 </p>
               </div>
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleApplyReplies()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#6d28d9] text-white px-3.5 py-2 text-xs font-medium hover:bg-[#5b21b6] cursor-pointer"
-              >
-                Submit All Replies
-              </button>
+              <div className="flex items-center gap-2">
+                {result.aiStatus && (
+                  <span
+                    title={result.aiStatus.note}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                      result.aiStatus.engine === "ai_gateway"
+                        ? "border-[#ddd2fe] bg-[#f3efff] text-[#5b21b6]"
+                        : "border-[#e5e2dc] bg-[#faf9f7] text-[#52504b]"
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {result.aiStatus.engine === "ai_gateway"
+                      ? `AI · ${result.aiStatus.model}`
+                      : "Fallback Rules"}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleApplyReplies()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#6d28d9] text-white px-3.5 py-2 text-xs font-medium hover:bg-[#5b21b6] cursor-pointer"
+                >
+                  Submit All Replies
+                </button>
+              </div>
             </div>
 
             {flaggedLines.length === 0 ? (
@@ -1089,6 +1106,27 @@ export default function App() {
                 </span>
               </div>
             </div>
+
+            {result.executiveSummary && (
+              <div className="rounded-xl border border-[#ddd2fe] bg-[#f8f6ff] p-4 flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#5b21b6]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Executive Close Summary
+                  </div>
+                  <p className="text-xs text-[#141413] leading-relaxed">
+                    {result.executiveSummary}
+                  </p>
+                </div>
+                {result.aiStatus && (
+                  <span className="shrink-0 rounded-full border border-[#ddd2fe] bg-white px-2.5 py-0.5 text-[10px] font-mono-tabular text-[#5b21b6]">
+                    {result.aiStatus.engine === "ai_gateway"
+                      ? result.aiStatus.model
+                      : "Deterministic"}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 flex-1 items-start">
               <div className="xl:col-span-8 space-y-3">
@@ -1392,6 +1430,27 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            {result.executiveSummary && (
+              <div className="rounded-xl border border-[#ddd2fe] bg-[#f8f6ff] p-4 flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#5b21b6]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Executive Close Summary
+                  </div>
+                  <p className="text-xs text-[#141413] leading-relaxed">
+                    {result.executiveSummary}
+                  </p>
+                </div>
+                {result.aiStatus && (
+                  <span className="shrink-0 rounded-full border border-[#ddd2fe] bg-white px-2.5 py-0.5 text-[10px] font-mono-tabular text-[#5b21b6]">
+                    {result.aiStatus.engine === "ai_gateway"
+                      ? result.aiStatus.model
+                      : "Deterministic"}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 flex-1 items-start">
               {/* Audit & Manual Stopwatch Column */}

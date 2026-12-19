@@ -338,5 +338,7 @@ describe("Month-End Close API (CSV upload, Marketplace job, review, approval, ex
     const exportRes = await request(app).get(`/api/jobs/${jobId}/export`);
     expect(exportRes.status).toBe(200);
     expect(exportRes.text).toContain("Line Review Status");
+    expect(finalApprove.body.job.outputResult.executiveSummary).toBeTruthy();
+    expect(finalApprove.body.job.outputResult.aiStatus).toBeTruthy();
   });
 });

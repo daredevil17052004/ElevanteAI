@@ -83,10 +83,10 @@ router.post("/jobs", async (req, res, next) => {
   }
 });
 
-router.post("/jobs/:id/replies", (req, res, next) => {
+router.post("/jobs/:id/replies", async (req, res, next) => {
   try {
     const body = repliesSchema.parse(req.body);
-    const job = applyOwnerRepliesToJob(req.params.id, body.replies);
+    const job = await applyOwnerRepliesToJob(req.params.id, body.replies);
     res.json({ job });
   } catch (err) {
     next(err);

@@ -38,6 +38,8 @@ export interface EvaluatedVarianceLine extends BudgetActualRow {
   generatedCommentary: string;
   controllerCommentary: string;
   wasEditedByController: boolean;
+  aiEngine: "ai_gateway" | "rule_fallback";
+  aiModel: string | null;
   lineReviewStatus: LineReviewStatus;
   lineApprovedBy: string | null;
   lineApprovedAt: string | null;
@@ -77,6 +79,12 @@ export interface CloseReportResult {
   periodLabel: string;
   rule: VarianceRule;
   summary: CloseSummary;
+  executiveSummary: string;
+  aiStatus: {
+    engine: "ai_gateway" | "rule_fallback";
+    model: string | null;
+    note: string;
+  };
   lines: EvaluatedVarianceLine[];
   approval: ControllerApproval;
 }

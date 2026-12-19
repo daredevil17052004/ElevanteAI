@@ -202,6 +202,8 @@ export function evaluateVarianceRow(
   | "generatedCommentary"
   | "controllerCommentary"
   | "wasEditedByController"
+  | "aiEngine"
+  | "aiModel"
   | "lineReviewStatus"
   | "lineApprovedBy"
   | "lineApprovedAt"
