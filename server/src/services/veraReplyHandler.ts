@@ -55,8 +55,13 @@ const SUBSTANTIVE_EVIDENCE_PATTERNS = [
 ];
 
 export function hasAiGatewayAuth(): boolean {
+  if (process.env.VITEST || process.env.NODE_ENV === "test") {
+    return false;
+  }
   return Boolean(
-    process.env.AI_GATEWAY_API_KEY?.trim() || process.env.VERCEL_OIDC_TOKEN?.trim()
+    process.env.AI_GATEWAY_API_KEY?.trim() ||
+      process.env.VERCEL_OIDC_TOKEN?.trim() ||
+      process.env.VERCEL === "1"
   );
 }
 
@@ -433,7 +438,7 @@ export async function generateExecutiveSummaryWithAI(params: {
       model: null,
       note: hasAiGatewayAuth()
         ? "No flagged items required AI synthesis."
-        : "Deterministic summary (configure AI_GATEWAY_API_KEY or deploy on Vercel with OIDC for live AI synthesis).",
+        : "Deterministic summary (configure AI_GATEWAY_API_KEY locally or deploy on Vercel with OIDC for live AI synthesis).",
     };
   }
 
