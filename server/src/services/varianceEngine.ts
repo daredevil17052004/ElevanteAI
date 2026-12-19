@@ -59,12 +59,16 @@ function splitCsvLine(line: string): string[] {
 }
 
 function parseCurrencyNumber(raw: string, fieldLabel: string, rowNum: number): number {
-  const cleaned = raw
+  let cleaned = raw
     .replace(/₹/g, "")
     .replace(/INR/gi, "")
     .replace(/,/g, "")
     .replace(/\s+/g, "")
     .trim();
+
+  if (/^\(.+\)$/.test(cleaned)) {
+    cleaned = `-${cleaned.slice(1, -1)}`;
+  }
 
   if (!cleaned) {
     throw new ValidationError(`Row ${rowNum}: missing ${fieldLabel} value`);
@@ -105,6 +109,8 @@ export function parseBudgetActualCsv(csvText: string): BudgetActualRow[] {
   const costCentreIdx = findColumnIndex(headerCells, [
     "costcentre",
     "costcenter",
+    "costcentercode",
+    "costcentrecode",
     "cc",
     "department",
     "dept",
@@ -131,6 +137,8 @@ export function parseBudgetActualCsv(csvText: string): BudgetActualRow[] {
   const budgetIdx = findColumnIndex(headerCells, [
     "budget",
     "budgetinr",
+    "budgetamount",
+    "budgeted",
     "planned",
     "plan",
   ]);
@@ -138,8 +146,11 @@ export function parseBudgetActualCsv(csvText: string): BudgetActualRow[] {
     "actual",
     "actuals",
     "actualinr",
+    "actualamount",
+    "actualspend",
     "spend",
     "spent",
+    "spentamount",
   ]);
 
   if (categoryIdx === -1 || budgetIdx === -1 || actualIdx === -1) {

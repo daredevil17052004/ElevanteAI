@@ -257,17 +257,29 @@ export async function runMarketplaceCloseJob(params: {
   return job;
 }
 
+function findOrRehydrateJob(
+  store: StoreShape,
+  jobId: string,
+  jobSnapshot?: MarketplaceJobRecord
+): { idx: number; job: MarketplaceJobRecord } {
+  const existingIdx = store.jobs.findIndex((j) => j.id === jobId);
+  if (existingIdx !== -1) {
+    return { idx: existingIdx, job: store.jobs[existingIdx] };
+  }
+  if (jobSnapshot && jobSnapshot.id === jobId) {
+    store.jobs.push(jobSnapshot);
+    return { idx: store.jobs.length - 1, job: jobSnapshot };
+  }
+  throw new NotFoundError("Close job");
+}
+
 export async function applyOwnerRepliesToJob(
   jobId: string,
-  replies: Record<string, string>
+  replies: Record<string, string>,
+  jobSnapshot?: MarketplaceJobRecord
 ): Promise<MarketplaceJobRecord> {
   const store = ensureStoreFile();
-  const idx = store.jobs.findIndex((j) => j.id === jobId);
-  if (idx === -1) {
-    throw new NotFoundError("Close job");
-  }
-
-  const job = store.jobs[idx];
+  const { idx, job } = findOrRehydrateJob(store, jobId, jobSnapshot);
   if (!job.outputResult) {
     throw new ValidationError("Close job has no output report.");
   }
@@ -353,15 +365,11 @@ export function reviewCloseJob(
     reviewNotes?: string;
     lineEdits?: Record<string, string>;
     targetLineId?: string;
+    jobSnapshot?: MarketplaceJobRecord;
   }
 ): MarketplaceJobRecord {
   const store = ensureStoreFile();
-  const idx = store.jobs.findIndex((j) => j.id === jobId);
-  if (idx === -1) {
-    throw new NotFoundError("Close job");
-  }
-
-  const job = store.jobs[idx];
+  const { idx, job } = findOrRehydrateJob(store, jobId, params.jobSnapshot);
   if (!job.outputResult) {
     throw new ValidationError("Close job has no output report.");
   }

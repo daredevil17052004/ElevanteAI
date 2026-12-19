@@ -10,13 +10,14 @@ import {
   runMarketplaceCloseJob,
   saveBenchmarkRun,
 } from "../services/marketplaceJobRunner.js";
+import { MarketplaceJobRecord } from "../types/close.js";
 
 const router = Router();
 
 const createJobSchema = z.object({
   caseId: z.string().nullable().optional(),
-  caseTitle: z.string().min(1).optional(),
-  periodLabel: z.string().min(1).optional(),
+  caseTitle: z.string().trim().min(1, "Report title cannot be empty.").optional(),
+  periodLabel: z.string().trim().min(1, "Period cannot be empty.").optional(),
   csvText: z.string().min(1, "Please upload a Budget & Actuals CSV file."),
   rule: z
     .object({
@@ -29,14 +30,23 @@ const createJobSchema = z.object({
 
 const repliesSchema = z.object({
   replies: z.record(z.string(), z.string()),
+  jobSnapshot: z.custom<MarketplaceJobRecord>().optional(),
 });
 
 const reviewSchema = z.object({
   action: z.enum(["edit", "approve", "send_back"]),
-  controllerName: z.string().min(1),
+  controllerName: z
+    .string()
+    .trim()
+    .min(1, "Please enter your Controller Name before approving, editing, or sending back."),
   reviewNotes: z.string().optional(),
   lineEdits: z.record(z.string(), z.string()).optional(),
   targetLineId: z.string().optional(),
+  jobSnapshot: z.custom<MarketplaceJobRecord>().optional(),
+});
+
+const exportSnapshotSchema = z.object({
+  jobSnapshot: z.custom<MarketplaceJobRecord>(),
 });
 
 const benchmarkSchema = z.object({
@@ -86,7 +96,11 @@ router.post("/jobs", async (req, res, next) => {
 router.post("/jobs/:id/replies", async (req, res, next) => {
   try {
     const body = repliesSchema.parse(req.body);
-    const job = await applyOwnerRepliesToJob(req.params.id, body.replies);
+    const job = await applyOwnerRepliesToJob(
+      req.params.id,
+      body.replies,
+      body.jobSnapshot
+    );
     res.json({ job });
   } catch (err) {
     next(err);
@@ -106,6 +120,24 @@ router.post("/jobs/:id/review", (req, res, next) => {
 router.get("/jobs/:id/export", (req, res, next) => {
   try {
     const job = getCloseJob(req.params.id);
+    const { filename, csvContent } = buildApprovedCloseCsv(job);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.status(200).send(csvContent);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/jobs/:id/export", (req, res, next) => {
+  try {
+    let job: MarketplaceJobRecord;
+    try {
+      job = getCloseJob(req.params.id);
+    } catch {
+      const body = exportSnapshotSchema.parse(req.body);
+      job = body.jobSnapshot;
+    }
     const { filename, csvContent } = buildApprovedCloseCsv(job);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);

@@ -43,13 +43,14 @@ export async function createCloseJob(payload: {
 
 export async function submitOwnerReplies(
   jobId: string,
-  replies: Record<string, string>
+  replies: Record<string, string>,
+  jobSnapshot?: MarketplaceJobRecord
 ): Promise<MarketplaceJobRecord> {
   const data = await requestJson<{ job: MarketplaceJobRecord }>(
     `/api/jobs/${jobId}/replies`,
     {
       method: "POST",
-      body: JSON.stringify({ replies }),
+      body: JSON.stringify({ replies, jobSnapshot }),
     }
   );
   return data.job;
@@ -63,6 +64,7 @@ export async function submitControllerReview(
     reviewNotes?: string;
     lineEdits?: Record<string, string>;
     targetLineId?: string;
+    jobSnapshot?: MarketplaceJobRecord;
   }
 ): Promise<MarketplaceJobRecord> {
   const data = await requestJson<{ job: MarketplaceJobRecord }>(
@@ -95,6 +97,39 @@ export async function saveBenchmark(
   return data.benchmarks;
 }
 
-export function getExportCsvUrl(jobId: string): string {
-  return `/api/jobs/${jobId}/export`;
+export async function downloadApprovedCsv(job: MarketplaceJobRecord): Promise<void> {
+  const res = await fetch(`/api/jobs/${job.id}/export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jobSnapshot: job }),
+  });
+
+  if (!res.ok) {
+    let message = `Export failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { error?: string };
+      if (body.error) message = body.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(message);
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const slug = (job.outputResult?.caseId || job.outputResult?.caseTitle || "close-report")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const filename = match?.[1] || `month-end-close-${slug}-${job.id.slice(0, 8)}.csv`;
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }

@@ -46,7 +46,9 @@ export function createApp() {
     }
     if (err instanceof ZodError) {
       res.status(400).json({
-        error: err.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+        error: err.issues
+          .map((i) => (i.message && i.message !== "Invalid input" ? i.message : `${i.path.join(".")}: ${i.message}`))
+          .join("; "),
       });
       return;
     }

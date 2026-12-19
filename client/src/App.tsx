@@ -21,8 +21,8 @@ import {
 } from "lucide-react";
 import {
   createCloseJob,
+  downloadApprovedCsv,
   fetchBenchmarks,
-  getExportCsvUrl,
   saveBenchmark,
   submitControllerReview,
   submitOwnerReplies,
@@ -89,6 +89,7 @@ export default function App() {
   const [commentaryEdits, setCommentaryEdits] = useState<Record<string, string>>({});
   const [lineReviewNotes, setLineReviewNotes] = useState<Record<string, string>>({});
   const [controllerName, setControllerName] = useState<string>("");
+  const [controllerNameError, setControllerNameError] = useState<boolean>(false);
   const [reviewNotes, setReviewNotes] = useState<string>("");
 
   const [showAllLinesInReview, setShowAllLinesInReview] = useState<boolean>(false);
@@ -108,6 +109,7 @@ export default function App() {
   const [manualCorrectionsInput, setManualCorrectionsInput] = useState<number>(1);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const controllerNameRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     fetchBenchmarks()
@@ -249,7 +251,7 @@ export default function App() {
     setErrorMsg(null);
     try {
       const payload = customMap ?? replyDrafts;
-      const updated = await submitOwnerReplies(job.id, payload);
+      const updated = await submitOwnerReplies(job.id, payload, job);
       syncDraftStateFromJob(updated);
       setStatusBanner("Owner replies processed and grounded commentary updated.");
     } catch (err) {
@@ -264,20 +266,43 @@ export default function App() {
     targetLine?: EvaluatedVarianceLine
   ) {
     if (!job) return;
+
+    const trimmedController = controllerName.trim();
+    if (!trimmedController) {
+      setControllerNameError(true);
+      setErrorMsg(
+        "Please enter your Controller Name in the right-hand panel before approving, editing, or sending back."
+      );
+      controllerNameRef.current?.focus();
+      return;
+    }
+
+    const noteForAction = targetLine
+      ? (lineReviewNotes[targetLine.id] ?? "").trim()
+      : reviewNotes.trim();
+    if (action === "send_back" && !noteForAction) {
+      setErrorMsg(
+        targetLine
+          ? `Please enter a review note for ${targetLine.costCentre} before sending it back.`
+          : "Please enter a Review Note explaining why the report is being sent back."
+      );
+      return;
+    }
+
+    setControllerNameError(false);
     setLoading(true);
     setErrorMsg(null);
     setStatusBanner(null);
     try {
       const updated = await submitControllerReview(job.id, {
         action,
-        controllerName,
-        reviewNotes: targetLine
-          ? lineReviewNotes[targetLine.id] ?? ""
-          : reviewNotes,
+        controllerName: trimmedController,
+        reviewNotes: noteForAction,
         lineEdits: targetLine
           ? { [targetLine.id]: commentaryEdits[targetLine.id] ?? targetLine.controllerCommentary }
           : commentaryEdits,
         targetLineId: targetLine?.id,
+        jobSnapshot: job,
       });
       syncDraftStateFromJob(updated);
       const updatedStatus = updated.outputResult?.approval.status;
@@ -354,6 +379,22 @@ export default function App() {
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not save benchmark");
     }
+  }
+
+  async function handleExportCsv() {
+    if (!job) return;
+    setErrorMsg(null);
+    try {
+      await downloadApprovedCsv(job);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to export CSV");
+    }
+  }
+
+  function goToStep(step: WizardStep) {
+    setErrorMsg(null);
+    setStatusBanner(null);
+    setCurrentStep(step);
   }
 
   function handleResetForNewUpload() {
@@ -513,7 +554,7 @@ export default function App() {
                   <button
                     type="button"
                     disabled={!unlocked}
-                    onClick={() => unlocked && setCurrentStep(step.id)}
+                    onClick={() => unlocked && goToStep(step.id)}
                     className={`w-full text-left rounded-xl border px-3 py-2.5 transition flex items-center justify-between gap-2 ${
                       isCurrent
                         ? "border-[#141413] bg-[#141413] text-white cursor-pointer"
@@ -854,7 +895,7 @@ export default function App() {
                   <div className="flex justify-end pt-2">
                     <button
                       type="button"
-                      onClick={() => setCurrentStep(2)}
+                      onClick={() => goToStep(2)}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] text-white px-4 py-2.5 text-xs font-semibold hover:bg-[#2c2c2a] cursor-pointer"
                     >
                       Next: Request Explanations ({result.summary.flaggedCount} flagged)
@@ -901,9 +942,9 @@ export default function App() {
                 )}
                 <button
                   type="button"
-                  disabled={loading}
+                  disabled={loading || flaggedLines.length === 0}
                   onClick={() => handleApplyReplies()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#6d28d9] text-white px-3.5 py-2 text-xs font-medium hover:bg-[#5b21b6] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#6d28d9] text-white px-3.5 py-2 text-xs font-medium hover:bg-[#5b21b6] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   Submit All Replies
                 </button>
@@ -1053,7 +1094,7 @@ export default function App() {
             <div className="mt-auto flex items-center justify-between pt-3 border-t border-[#efede8]">
               <button
                 type="button"
-                onClick={() => setCurrentStep(1)}
+                onClick={() => goToStep(1)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6d2c9] bg-white px-4 py-2 text-xs font-medium hover:bg-[#faf9f7] cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
@@ -1061,7 +1102,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setCurrentStep(3)}
+                onClick={() => goToStep(3)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] text-white px-4 py-2.5 text-xs font-semibold hover:bg-[#2c2c2a] cursor-pointer"
               >
                 Next: Controller Review &amp; Approve
@@ -1273,15 +1314,30 @@ export default function App() {
 
                 <div>
                   <label className="block text-[11px] font-medium text-[#52504b] mb-1">
-                    Controller Name
+                    Controller Name <span className="text-rose-600">*</span>
                   </label>
                   <input
+                    ref={controllerNameRef}
                     type="text"
                     value={controllerName}
-                    onChange={(e) => setControllerName(e.target.value)}
+                    onChange={(e) => {
+                      setControllerName(e.target.value);
+                      if (e.target.value.trim()) {
+                        setControllerNameError(false);
+                      }
+                    }}
                     placeholder="Controller name"
-                    className="w-full rounded-lg border border-[#d6d2c9] bg-white px-3 py-2 text-xs"
+                    className={`w-full rounded-lg border bg-white px-3 py-2 text-xs focus:outline-none ${
+                      controllerNameError
+                        ? "border-rose-500 ring-1 ring-rose-500"
+                        : "border-[#d6d2c9] focus:border-[#141413]"
+                    }`}
                   />
+                  {controllerNameError && (
+                    <p className="mt-1 text-[11px] text-rose-700">
+                      Required before approving or sending back.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-[#52504b] mb-1">
@@ -1326,13 +1382,14 @@ export default function App() {
                     </button>
                   </div>
                   {isApproved ? (
-                    <a
-                      href={getExportCsvUrl(job!.id)}
-                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2c2c2a]"
+                    <button
+                      type="button"
+                      onClick={handleExportCsv}
+                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#141413] text-white px-4 py-2 text-xs font-semibold hover:bg-[#2c2c2a] cursor-pointer"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export Approved CSV
-                    </a>
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -1370,7 +1427,7 @@ export default function App() {
             <div className="mt-auto flex items-center justify-between pt-3 border-t border-[#efede8]">
               <button
                 type="button"
-                onClick={() => setCurrentStep(2)}
+                onClick={() => goToStep(2)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6d2c9] bg-white px-4 py-2 text-xs font-medium hover:bg-[#faf9f7] cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
@@ -1378,7 +1435,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setCurrentStep(4)}
+                onClick={() => goToStep(4)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#141413] text-white px-4 py-2.5 text-xs font-semibold hover:bg-[#2c2c2a] cursor-pointer"
               >
                 Next: Export &amp; Impact Benchmark
@@ -1403,17 +1460,18 @@ export default function App() {
 
               <div className="flex flex-wrap items-center gap-2">
                 {isApproved ? (
-                  <a
-                    href={getExportCsvUrl(job!.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-800"
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Export Approved CSV
-                  </a>
+                  </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setCurrentStep(3)}
+                    onClick={() => goToStep(3)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3.5 py-2 text-xs font-medium cursor-pointer"
                   >
                     <Lock className="h-3.5 w-3.5" />
@@ -1632,7 +1690,7 @@ export default function App() {
             <div className="mt-auto flex items-center justify-between pt-3 border-t border-[#efede8]">
               <button
                 type="button"
-                onClick={() => setCurrentStep(3)}
+                onClick={() => goToStep(3)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6d2c9] bg-white px-4 py-2 text-xs font-medium hover:bg-[#faf9f7] cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />

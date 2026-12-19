@@ -162,6 +162,7 @@ export async function draftOwnerOutreachWithAI(
   try {
     const { output } = await generateText({
       model: resolved.model,
+      abortSignal: AbortSignal.timeout(8000),
       output: Output.object({
         schema: z.object({
           subject: z.string(),
@@ -371,6 +372,7 @@ export async function analyzeReplyWithAI(
   try {
     const { output } = await generateText({
       model: resolved.model,
+      abortSignal: AbortSignal.timeout(8000),
       output: Output.object({ schema: aiReplySchema }),
       prompt: [
         `You are a senior finance controller's month-end close assistant.`,
@@ -487,6 +489,7 @@ export async function generateExecutiveSummaryWithAI(params: {
 
     const { text } = await generateText({
       model: resolved.model,
+      abortSignal: AbortSignal.timeout(8000),
       prompt: [
         `Write a crisp 2-3 sentence executive close summary for a financial controller reviewing ${params.caseTitle} (${params.periodLabel}).`,
         `Total Budget: ${formatINR(params.totalBudget)}, Total Actuals: ${formatINR(params.totalActual)}, Net Variance: ${formatVariancePhrase(params.netVariance, params.netVariancePct)}.`,

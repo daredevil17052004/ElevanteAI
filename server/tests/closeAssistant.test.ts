@@ -341,4 +341,54 @@ describe("Month-End Close API (CSV upload, Marketplace job, review, approval, ex
     expect(finalApprove.body.job.outputResult.executiveSummary).toBeTruthy();
     expect(finalApprove.body.job.outputResult.aiStatus).toBeTruthy();
   });
+
+  it("rehydrates jobSnapshot across serverless cold starts and returns friendly controllerName error", async () => {
+    const csvText = readLocalSampleCsv("case-1-it-saas.csv");
+    const createRes = await request(app).post("/api/jobs").send({
+      caseTitle: "Serverless Rehydrate Check",
+      periodLabel: "Nov 2026",
+      csvText,
+    });
+    const createdJob = createRes.body.job;
+
+    // Simulate cold start / different Lambda instance where local store is empty
+    resetAllDataForTesting();
+
+    // Empty controllerName returns clean user-friendly error message
+    const emptyControllerRes = await request(app)
+      .post(`/api/jobs/${createdJob.id}/review`)
+      .send({
+        action: "approve",
+        controllerName: "   ",
+        jobSnapshot: createdJob,
+      });
+    expect(emptyControllerRes.status).toBe(400);
+    expect(emptyControllerRes.body.error).toContain("Controller Name");
+    expect(emptyControllerRes.body.error).not.toContain("Too small");
+
+    // Replies + Review + POST Export succeed from jobSnapshot
+    const replyRes = await request(app)
+      .post(`/api/jobs/${createdJob.id}/replies`)
+      .send({
+        replies: { "cc-101-1": "We paid the annual licence renewal this month." },
+        jobSnapshot: createdJob,
+      });
+    expect(replyRes.status).toBe(200);
+
+    const approveRes = await request(app)
+      .post(`/api/jobs/${createdJob.id}/review`)
+      .send({
+        action: "approve",
+        controllerName: "Sanjay Mehta",
+        jobSnapshot: replyRes.body.job,
+      });
+    expect(approveRes.status).toBe(200);
+
+    resetAllDataForTesting();
+    const postExport = await request(app)
+      .post(`/api/jobs/${createdJob.id}/export`)
+      .send({ jobSnapshot: approveRes.body.job });
+    expect(postExport.status).toBe(200);
+    expect(postExport.headers["content-type"]).toContain("text/csv");
+  });
 });
