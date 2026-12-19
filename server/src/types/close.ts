@@ -38,7 +38,7 @@ export interface EvaluatedVarianceLine extends BudgetActualRow {
   generatedCommentary: string;
   controllerCommentary: string;
   wasEditedByController: boolean;
-  aiEngine: "ai_gateway" | "rule_fallback";
+  aiEngine: "google_gemini" | "ai_gateway" | "rule_fallback";
   aiModel: string | null;
   lineReviewStatus: LineReviewStatus;
   lineApprovedBy: string | null;
@@ -81,7 +81,7 @@ export interface CloseReportResult {
   summary: CloseSummary;
   executiveSummary: string;
   aiStatus: {
-    engine: "ai_gateway" | "rule_fallback";
+    engine: "google_gemini" | "ai_gateway" | "rule_fallback";
     model: string | null;
     note: string;
   };

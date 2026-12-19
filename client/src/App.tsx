@@ -888,13 +888,13 @@ export default function App() {
                   <span
                     title={result.aiStatus.note}
                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                      result.aiStatus.engine === "ai_gateway"
+                      result.aiStatus.engine !== "rule_fallback"
                         ? "border-[#ddd2fe] bg-[#f3efff] text-[#5b21b6]"
                         : "border-[#e5e2dc] bg-[#faf9f7] text-[#52504b]"
                     }`}
                   >
                     <Sparkles className="h-3 w-3" />
-                    {result.aiStatus.engine === "ai_gateway"
+                    {result.aiStatus.engine !== "rule_fallback"
                       ? `AI · ${result.aiStatus.model}`
                       : "Fallback Rules"}
                   </span>
@@ -1120,7 +1120,7 @@ export default function App() {
                 </div>
                 {result.aiStatus && (
                   <span className="shrink-0 rounded-full border border-[#ddd2fe] bg-white px-2.5 py-0.5 text-[10px] font-mono-tabular text-[#5b21b6]">
-                    {result.aiStatus.engine === "ai_gateway"
+                    {result.aiStatus.engine !== "rule_fallback"
                       ? result.aiStatus.model
                       : "Deterministic"}
                   </span>
@@ -1444,7 +1444,7 @@ export default function App() {
                 </div>
                 {result.aiStatus && (
                   <span className="shrink-0 rounded-full border border-[#ddd2fe] bg-white px-2.5 py-0.5 text-[10px] font-mono-tabular text-[#5b21b6]">
-                    {result.aiStatus.engine === "ai_gateway"
+                    {result.aiStatus.engine !== "rule_fallback"
                       ? result.aiStatus.model
                       : "Deterministic"}
                   </span>

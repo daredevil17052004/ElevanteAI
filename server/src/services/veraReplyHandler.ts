@@ -1,10 +1,10 @@
-import { generateText, Output } from "ai";
+import { createGoogle } from "@ai-sdk/google";
+import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 import { EvaluatedVarianceLine, ReplyStatus } from "../types/close.js";
 import { formatINR, formatVariancePhrase } from "./varianceEngine.js";
 
-export const DEFAULT_AI_GATEWAY_MODEL =
-  process.env.AI_GATEWAY_MODEL?.trim() || "google/gemini-2.5-flash";
+export type AiEngine = "google_gemini" | "ai_gateway" | "rule_fallback";
 
 export interface VeraReplyAnalysis {
   replyStatus: ReplyStatus;
@@ -16,9 +16,15 @@ export interface VeraReplyAnalysis {
 export interface AiReplyResult {
   analysis: VeraReplyAnalysis;
   commentary: string;
-  engine: "ai_gateway" | "rule_fallback";
+  engine: AiEngine;
   model: string | null;
   fallbackReason: string | null;
+}
+
+interface ResolvedModel {
+  model: LanguageModel;
+  modelLabel: string;
+  engine: "google_gemini" | "ai_gateway";
 }
 
 const NON_SUBSTANTIVE_PATTERNS = [
@@ -54,15 +60,39 @@ const SUBSTANTIVE_EVIDENCE_PATTERNS = [
   /\bcutoff|timing|shifted|moved\b/i,
 ];
 
-export function hasAiGatewayAuth(): boolean {
+function resolveConfiguredModel(): ResolvedModel | null {
   if (process.env.VITEST || process.env.NODE_ENV === "test") {
-    return false;
+    return null;
   }
-  return Boolean(
-    process.env.AI_GATEWAY_API_KEY?.trim() ||
-      process.env.VERCEL_OIDC_TOKEN?.trim() ||
-      process.env.VERCEL === "1"
-  );
+
+  const googleApiKey =
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.GOOGLE_API_KEY?.trim();
+
+  if (googleApiKey) {
+    const googleModelId =
+      process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+    const googleProvider = createGoogle({ apiKey: googleApiKey });
+    return {
+      model: googleProvider(googleModelId),
+      modelLabel: googleModelId,
+      engine: "google_gemini",
+    };
+  }
+
+  const gatewayKey = process.env.AI_GATEWAY_API_KEY?.trim();
+  if (gatewayKey) {
+    const gatewayModel =
+      process.env.AI_GATEWAY_MODEL?.trim() || "google/gemini-2.5-flash";
+    return {
+      model: gatewayModel,
+      modelLabel: gatewayModel,
+      engine: "ai_gateway",
+    };
+  }
+
+  return null;
 }
 
 export function draftOwnerOutreach(
@@ -115,11 +145,12 @@ export async function draftOwnerOutreachWithAI(
 ): Promise<{
   subject: string;
   body: string;
-  engine: "ai_gateway" | "rule_fallback";
+  engine: AiEngine;
   model: string | null;
 }> {
   const fallback = draftOwnerOutreach(line, periodLabel);
-  if (!line.flagged || !hasAiGatewayAuth()) {
+  const resolved = resolveConfiguredModel();
+  if (!line.flagged || !resolved) {
     return { ...fallback, engine: "rule_fallback", model: null };
   }
 
@@ -130,7 +161,7 @@ export async function draftOwnerOutreachWithAI(
 
   try {
     const { output } = await generateText({
-      model: DEFAULT_AI_GATEWAY_MODEL,
+      model: resolved.model,
       output: Output.object({
         schema: z.object({
           subject: z.string(),
@@ -158,12 +189,12 @@ export async function draftOwnerOutreachWithAI(
       return {
         subject: output.subject.trim(),
         body: output.body.trim(),
-        engine: "ai_gateway",
-        model: DEFAULT_AI_GATEWAY_MODEL,
+        engine: resolved.engine,
+        model: resolved.modelLabel,
       };
     }
   } catch {
-    // Fall back deterministically if gateway call is unavailable
+    // Fall back deterministically if AI call fails
   }
 
   return { ...fallback, engine: "rule_fallback", model: null };
@@ -317,7 +348,8 @@ export async function analyzeReplyWithAI(
     };
   }
 
-  if (!hasAiGatewayAuth()) {
+  const resolved = resolveConfiguredModel();
+  if (!resolved) {
     const analysis = evaluateOwnerReply(cleanedReply);
     return {
       analysis,
@@ -325,7 +357,7 @@ export async function analyzeReplyWithAI(
       engine: "rule_fallback",
       model: null,
       fallbackReason:
-        "No AI_GATEWAY_API_KEY or VERCEL_OIDC_TOKEN configured; used deterministic reply rules.",
+        "No GEMINI_API_KEY / GOOGLE_GENERATIVE_AI_API_KEY configured; used deterministic reply rules.",
     };
   }
 
@@ -338,7 +370,7 @@ export async function analyzeReplyWithAI(
 
   try {
     const { output } = await generateText({
-      model: DEFAULT_AI_GATEWAY_MODEL,
+      model: resolved.model,
       output: Output.object({ schema: aiReplySchema }),
       prompt: [
         `You are a senior finance controller's month-end close assistant.`,
@@ -362,18 +394,19 @@ export async function analyzeReplyWithAI(
       return {
         analysis: {
           replyStatus: "pending_explanation",
-          triageNote: output.triageNote || "Insufficient explanation — held as Pending explanation.",
+          triageNote:
+            output.triageNote ||
+            "Insufficient explanation — held as Pending explanation.",
           classification: output.classification || "Needs Follow-up",
           cleanedReply,
         },
         commentary: "Pending explanation",
-        engine: "ai_gateway",
-        model: DEFAULT_AI_GATEWAY_MODEL,
+        engine: resolved.engine,
+        model: resolved.modelLabel,
         fallbackReason: null,
       };
     }
 
-    // Deterministic guardrail: ensure exact numbers appear in the AI commentary
     let finalCommentary = output.commentary.trim();
     if (!finalCommentary.includes(actualStr) || !finalCommentary.includes(budgetStr)) {
       finalCommentary = `${line.category} was ${actualStr} vs. ${budgetStr} budget (${variancePhrase}). ${finalCommentary}`;
@@ -382,13 +415,14 @@ export async function analyzeReplyWithAI(
     return {
       analysis: {
         replyStatus: "explained",
-        triageNote: output.triageNote || `Verified via AI (${output.classification}).`,
+        triageNote:
+          output.triageNote || `Verified via AI (${output.classification}).`,
         classification: output.classification || "Owner Explained",
         cleanedReply,
       },
       commentary: finalCommentary,
-      engine: "ai_gateway",
-      model: DEFAULT_AI_GATEWAY_MODEL,
+      engine: resolved.engine,
+      model: resolved.modelLabel,
       fallbackReason: null,
     };
   } catch (err) {
@@ -400,8 +434,8 @@ export async function analyzeReplyWithAI(
       model: null,
       fallbackReason:
         err instanceof Error
-          ? `AI Gateway unavailable (${err.message}); used deterministic fallback.`
-          : "AI Gateway unavailable; used deterministic fallback.",
+          ? `Google AI error (${err.message}); used deterministic fallback.`
+          : "Google AI error; used deterministic fallback.",
     };
   }
 }
@@ -416,7 +450,7 @@ export async function generateExecutiveSummaryWithAI(params: {
   lines: EvaluatedVarianceLine[];
 }): Promise<{
   summary: string;
-  engine: "ai_gateway" | "rule_fallback";
+  engine: AiEngine;
   model: string | null;
   note: string;
 }> {
@@ -431,14 +465,15 @@ export async function generateExecutiveSummaryWithAI(params: {
       ? `${params.caseTitle} (${params.periodLabel}) closed with ${formatINR(params.totalActual)} actuals vs. ${formatINR(params.totalBudget)} budget (${formatVariancePhrase(params.netVariance, params.netVariancePct)}) and no flagged variances.`
       : `${params.caseTitle} (${params.periodLabel}) recorded ${formatINR(params.totalActual)} actuals vs. ${formatINR(params.totalBudget)} budget (${formatVariancePhrase(params.netVariance, params.netVariancePct)}). ${flagged.length} variances were flagged: ${explainedCount} explained by owners and ${pendingCount} pending explanation.`;
 
-  if (!hasAiGatewayAuth() || flagged.length === 0) {
+  const resolved = resolveConfiguredModel();
+  if (!resolved || flagged.length === 0) {
     return {
       summary: fallbackSummary,
       engine: "rule_fallback",
       model: null,
-      note: hasAiGatewayAuth()
+      note: resolved
         ? "No flagged items required AI synthesis."
-        : "Deterministic summary (configure AI_GATEWAY_API_KEY locally or deploy on Vercel with OIDC for live AI synthesis).",
+        : "Deterministic summary (set GEMINI_API_KEY or GOOGLE_GENERATIVE_AI_API_KEY to enable Gemini AI).",
     };
   }
 
@@ -451,7 +486,7 @@ export async function generateExecutiveSummaryWithAI(params: {
       .join("\n");
 
     const { text } = await generateText({
-      model: DEFAULT_AI_GATEWAY_MODEL,
+      model: resolved.model,
       prompt: [
         `Write a crisp 2-3 sentence executive close summary for a financial controller reviewing ${params.caseTitle} (${params.periodLabel}).`,
         `Total Budget: ${formatINR(params.totalBudget)}, Total Actuals: ${formatINR(params.totalActual)}, Net Variance: ${formatVariancePhrase(params.netVariance, params.netVariancePct)}.`,
@@ -465,9 +500,9 @@ export async function generateExecutiveSummaryWithAI(params: {
     if (text.trim()) {
       return {
         summary: text.trim(),
-        engine: "ai_gateway",
-        model: DEFAULT_AI_GATEWAY_MODEL,
-        note: `Synthesized via ${DEFAULT_AI_GATEWAY_MODEL} on Vercel AI Gateway.`,
+        engine: resolved.engine,
+        model: resolved.modelLabel,
+        note: `Synthesized via ${resolved.modelLabel}.`,
       };
     }
   } catch (err) {
@@ -477,8 +512,8 @@ export async function generateExecutiveSummaryWithAI(params: {
       model: null,
       note:
         err instanceof Error
-          ? `AI Gateway fallback (${err.message}).`
-          : "AI Gateway fallback.",
+          ? `Google AI fallback (${err.message}).`
+          : "Google AI fallback.",
     };
   }
 

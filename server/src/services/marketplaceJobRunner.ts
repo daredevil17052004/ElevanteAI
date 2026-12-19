@@ -189,10 +189,9 @@ export async function runMarketplaceCloseJob(params: {
           controllerCommentary: replyResult.commentary,
           wasEditedByController: false,
           aiEngine:
-            outreach.engine === "ai_gateway" ||
-            replyResult.engine === "ai_gateway"
-              ? "ai_gateway"
-              : "rule_fallback",
+            replyResult.engine !== "rule_fallback"
+              ? replyResult.engine
+              : outreach.engine,
           aiModel: replyResult.model ?? outreach.model,
           lineReviewStatus: "pending",
           lineApprovedBy: null,
